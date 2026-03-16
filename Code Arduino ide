@@ -1,0 +1,126 @@
+/*
+ * PROIECT: Smart Lock - SLOW VERSION (5 Secunde)
+ * HARDWARE FIX: Verificare Semnale
+ */
+
+const int pinRedLED = 10;
+const int pinGreenLED = 11;
+const int pinBuzzer = 12;
+
+// ATENTIE: Verifica daca firele tale intra exact in ordinea asta:
+// Pin 2 -> Segment A (Sus)
+// Pin 3 -> Segment B (Dreapta-Sus)
+// Pin 4 -> Segment C (Dreapta-Jos)
+// Pin 5 -> Segment D (Jos)
+// Pin 6 -> Segment E (Stanga-Jos)
+// Pin 7 -> Segment F (Stanga-Sus)
+// Pin 8 -> Segment G (Mijloc)
+const int piniSegmente[] = {2, 3, 4, 5, 6, 7, 8};
+
+String password = "1234";
+String inputString = "";
+bool inputGata = false;
+
+// Matrice cifre 0-9 (1 = Aprins, 0 = Stins)
+const byte cifre[10][7] = {
+  {1,1,1,1,1,1,0}, // 0
+  {0,1,1,0,0,0,0}, // 1
+  {1,1,0,1,1,0,1}, // 2
+  {1,1,1,1,0,0,1}, // 3
+  {0,1,1,0,0,1,1}, // 4
+  {1,0,1,1,0,1,1}, // 5
+  {1,0,1,1,1,1,1}, // 6
+  {1,1,1,0,0,0,0}, // 7
+  {1,1,1,1,1,1,1}, // 8
+  {1,1,1,1,0,1,1}  // 9
+};
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(pinRedLED, OUTPUT);
+  pinMode(pinGreenLED, OUTPUT);
+  pinMode(pinBuzzer, OUTPUT);
+  
+  // Activam pinii pentru segmente
+  for(int i=0; i<7; i++) {
+    pinMode(piniSegmente[i], OUTPUT);
+    digitalWrite(piniSegmente[i], LOW); // Pornim cu ele stinse
+  }
+  
+  Serial.println("SISTEM PORNIT! (Ai 5 secunde per cifra)");
+}
+
+void loop() {
+  inputString = "";
+  inputGata = false;
+  int secundaAccesare = -1;
+  
+  // Numaratoare inversa 9 -> 0
+  for (int count = 9; count >= 0; count--) {
+    afiseazaCifra(count);
+    
+    // SUNET TIC-TAC (Scurt)
+    tone(pinBuzzer, 800, 50); 
+    
+    // --- MODIFICARE: ASTEPTAM 5 SECUNDE (5000 ms) ---
+    unsigned long start = millis();
+    while (millis() - start < 5000) {
+      if (Serial.available()) {
+        char c = (char)Serial.read();
+        if (c == '\n') {
+          inputGata = true; 
+        } else if (c >= '0' && c <= '9') {
+          inputString += c;
+        }
+      }
+      if (inputGata) {
+        secundaAccesare = count;
+        break; 
+      }
+    }
+    
+    if (inputGata) break;
+  }
+  
+  if (inputGata) {
+    if (inputString == password) {
+      Serial.print(">> REUSIT! (La secunda: ");
+      Serial.print(secundaAccesare);
+      Serial.println(")");
+      
+      digitalWrite(pinGreenLED, HIGH);
+      tone(pinBuzzer, 2000, 100); delay(150);
+      tone(pinBuzzer, 3000, 200); delay(3000);
+      digitalWrite(pinGreenLED, LOW);
+      
+    } else {
+      Serial.print(">> GRESIT! (La secunda: ");
+      Serial.print(secundaAccesare);
+      Serial.println(")");
+      
+      digitalWrite(pinRedLED, HIGH);
+      tone(pinBuzzer, 500, 1000);
+      delay(3000);
+      digitalWrite(pinRedLED, LOW);
+    }
+  } else {
+    Serial.println(">> TIMP EXPIRAT!");
+    digitalWrite(pinRedLED, HIGH);
+    for(int k=0; k<5; k++) {
+      tone(pinBuzzer, 1000); delay(200);
+      tone(pinBuzzer, 500);  delay(200);
+    }
+    noTone(pinBuzzer);
+    digitalWrite(pinRedLED, LOW);
+  }
+}
+
+void afiseazaCifra(int n) {
+  // Fortam oprirea tuturor inainte de a aprinde (anti-ghosting)
+  for(int i=0; i<7; i++) digitalWrite(piniSegmente[i], LOW);
+  
+  // Aprindem doar ce trebuie
+  for(int i=0; i<7; i++) {
+    digitalWrite(piniSegmente[i], cifre[n][i]);
+  }
+}
